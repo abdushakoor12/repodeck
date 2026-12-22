@@ -1,0 +1,16 @@
+// Stand-in for native/host_process.ospml in tests, which build for the native target where `runArgv` exists.
+// Same name, same reply layout: "<exit code>\n<stderr bytes>\n<stderr><stdout>".
+namespace flutter_app
+
+module HostProcess
+    export runShell command = match runArgv ("/bin/sh", ["-c", command], "")
+        Success job => collected job
+        Error message => "-1\n${byteLength message}\n${message}"
+
+    collected job =
+        code = (runStatus job) ?: -1
+        out = (runStdout job) ?: ""
+        err = (runStderr job) ?: ""
+        match runFree job
+            Success _ => "${code}\n${byteLength err}\n${err}${out}"
+            Error _ => "${code}\n${byteLength err}\n${err}${out}"

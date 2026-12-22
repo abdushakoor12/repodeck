@@ -1,0 +1,12 @@
+[project]
+name = "osprey_repodeck_tests"
+source_roots = [".", "../vendor/flosprey/src/osprey/examples/flosprey_display_list.ospml", "../src", "../vendor/flosprey/src/osprey/packages/flosprey/src", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src"]
+dart_sources = ["../vendor/flosprey/src/osprey/packages/flosprey/src/foundation.dart", "../vendor/flosprey/src/osprey/packages/flosprey/src/gestures.dart", "../vendor/flosprey/src/osprey/packages/flosprey/src/painting.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/math_utils_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/color_utils_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/viewing_conditions_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/cam16_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/hct_solver_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/hct_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/contrast_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/tonal_palette_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/dislike_analyzer_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/variant_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/contrast_curve_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/dynamic_scheme_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/dynamic_color_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/tone_delta_pair_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/material_dynamic_colors_lib.dart", "../vendor/flosprey/src/osprey/packages/material_color_utilities/src/scheme_tonal_spot_lib.dart", "../vendor/flosprey/src/osprey/packages/flosprey/src/widgets.dart", "../vendor/flosprey/src/osprey/packages/flosprey/src/rendering.dart", "../vendor/flosprey/src/osprey/packages/flosprey/src/material.dart", "../src/theme.dart", "../src/git.dart", "../src/graph.dart", "../src/diff.dart", "../src/store.dart", "../src/app.dart"]
+default_namespace = "deck_tests"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

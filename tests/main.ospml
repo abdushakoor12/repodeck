@@ -1,0 +1,58 @@
+// End-to-end journeys on a 1280 x 800 surface against the throwaway repository tests/run.sh builds.
+namespace deck_tests
+
+import flutter_tap_tests
+
+repoPath () = (env "DECK_REPO") ?: ""
+
+journey name = match name
+    "repo" => flutter_tap_tests::runJourney ("repodeck repo", [
+        // The graph, its labels and the sidebar.
+        flutter_tap_tests::Expect ["Uncommitted changes (3)", "Merge feature", "Add c", "3 changed, 1 staged"] ["Filler 1", "Add a"] "opens on the uncommitted changes",
+        flutter_tap_tests::Expect ["LOCAL BRANCHES (2)", "REMOTE (0)", "TAGS (1)", "STASHES (0)", "v1", "Refresh", "Commit 1 file"] [] "sidebar and toolbar",
+        flutter_tap_tests::Check "main" 3 "main shows in the toolbar, the sidebar and the graph",
+        // The wheel scrolls the graph under the pointer, then back.
+        flutter_tap_tests::Key "wheel 700 300 -3000",
+        flutter_tap_tests::Expect ["Filler 1"] ["Merge feature"] "scrolled down",
+        flutter_tap_tests::Key "wheel 700 300 3000",
+        flutter_tap_tests::Expect ["Merge feature"] ["Filler 1"] "scrolled back up",
+        // A commit shows its message, files and diff.
+        flutter_tap_tests::Tap "Add c" "select a commit",
+        // The subject and the file name show twice: in the graph and list, and in the header and diff title.
+        flutter_tap_tests::Expect ["+ third"] [] "commit diff",
+        flutter_tap_tests::Check "c.txt" 2 "commit file",
+        flutter_tap_tests::Check "Add c" 2 "commit subject",
+        flutter_tap_tests::Tap "Uncommitted changes (3)" "back to the changes",
+        flutter_tap_tests::Expect ["b.txt", "new.txt"] [] "changed files",
+        flutter_tap_tests::Check "a.txt" 2 "file row and diff title",
+        // Staging.
+        flutter_tap_tests::Tap "Stage all" "stage all",
+        flutter_tap_tests::Expect ["3 changed, 3 staged", "Commit 3 files"] [] "all staged",
+        flutter_tap_tests::Tap "Unstage all" "unstage all",
+        flutter_tap_tests::Expect ["3 changed, 0 staged", "Commit"] ["Commit 3 files"] "none staged",
+        // Committing needs staged files and a summary.
+        flutter_tap_tests::Tap "Summary (required)" "focus summary",
+        flutter_tap_tests::TypeText "Try it",
+        flutter_tap_tests::Key "Return",
+        flutter_tap_tests::Expect ["Stage some files first"] [] "refuses with nothing staged",
+        flutter_tap_tests::Tap "Stage all" "stage all again",
+        flutter_tap_tests::Key "Return",
+        flutter_tap_tests::Expect [] ["Uncommitted changes (3)", "Stage some files first"] "committed",
+        flutter_tap_tests::Check "Try it" 2 "new commit selected",
+        // Switching branches.
+        flutter_tap_tests::Tap "Switch" "switch to feature"
+    ])
+    "welcome" => flutter_tap_tests::runJourney ("repodeck welcome", [
+        flutter_tap_tests::Expect ["RepoDeck", "REPOSITORIES (0)", "Open"] [] "welcome screen",
+        flutter_tap_tests::Tap "Path to a repository, then Enter" "focus the path box",
+        flutter_tap_tests::TypeText "/definitely/not/here",
+        flutter_tap_tests::Key "Return",
+        flutter_tap_tests::Expect ["/definitely/not/here is not a git repository"] [] "refuses a non-repo",
+        flutter_tap_tests::Tap "Path to a repository, then Enter" "focus again",
+        flutter_tap_tests::TypeText (repoPath ()),
+        flutter_tap_tests::Key "Return",
+        flutter_tap_tests::Expect ["deckrepo", "Merge feature"] [] "opened the repository"
+    ])
+    _ => 1
+
+main () = journey ((env "DECK_JOURNEY") ?: "repo")

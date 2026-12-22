@@ -1,0 +1,190 @@
+// Copy of Flosprey's tap-test driver (examples/flosprey_counter/tests/driver.ospml, MIT) with a desktop-sized surface.
+// Shared E2E tap-and-snapshot test driver for the 4 Dart-flavor Flutter
+// example apps ([FLAVOR-DART-FLUTTER], [FLAVOR-DART-STATE]).
+// Inspects the painted `List<DrawOp>` returned by `Material::frameOps ()` to
+// verify visible text and extract exact screen tap coordinates for buttons and
+// FloatingActionButtons — exercising the exact same `RootBinding` + snapshot
+// loop as the iOS host.
+namespace flutter_tap_tests
+
+import flosprey_display_list
+import flutter::Rendering
+import flutter::Material
+import flutter::TextEngine
+import dart_core::Errors
+import flutter_app::App
+
+type Hit = NoHit | At float float
+
+type Step = Check string int string | Expect List<string> List<string> string | Tap string string | Taps List<string> string | Fab string | TapAt float float string | Swipe float float | DragAt float float float float bool | Asset string string | Page string string | Tick int bool string bool | TypeText string | Key string
+
+type Probe =
+    probeKind : int
+    probeText : string
+    probeX : float
+    probeY : float
+
+type Frame =
+    ops : List<Rendering::DrawOp>
+    snap : App::AppState_Snapshot
+
+type RunState =
+    snap : App::AppState_Snapshot
+    fails : int
+
+plainProbe (x, y) = Probe(probeKind = 0, probeText = "", probeX = x, probeY = y)
+
+rectProbe (x, y, w, h) = match w == 56.0 && h == 56.0
+    true => Probe(probeKind = 2, probeText = "", probeX = x + w / 2.0, probeY = y + h / 2.0)
+    false => plainProbe (x, y)
+
+extract ops = Rendering::mapDrawOps (
+    ops,
+    \(x, y, w, h, _, _, _) => rectProbe (x, y, w, h),
+    \(x, y, _, _, _, _, _, _) => plainProbe (x, y),
+    \(x, y, _, _, _, _, _, _) => plainProbe (x, y),
+    \(cx, cy, _, _, _) => plainProbe (cx, cy),
+    \(run, x, y, _, _, _) => Probe(probeKind = 1, probeText = run.text, probeX = x + 2.0, probeY = y + 2.0),
+    \(paint, x, y, _, _, _, _) => Probe(probeKind = 3, probeText = paint.asset, probeX = x, probeY = y),
+    \(_, x, y, _, _, _, _) => plainProbe (x, y),
+    \(_, _) => plainProbe (0.0, 0.0)
+)
+
+countStep (acc, p, label) = match p.probeKind == 1 && p.probeText == label
+    true => satAdd (acc, 1)
+    false => acc
+
+countText (ops, label) = foldList (extract ops, 0, \(acc, p) => countStep (acc, p, label))
+
+findStep (acc, p, label) = match p.probeKind == 1 && p.probeText == label
+    true => At p.probeX p.probeY
+    false => acc
+
+findText (ops, label) = foldList (extract ops, NoHit, \(acc, p) => findStep (acc, p, label))
+
+fabStep (acc, p) = match p.probeKind == 2
+    true => At p.probeX p.probeY
+    false => acc
+
+findFab ops = foldList (extract ops, NoHit, \(acc, p) => fabStep (acc, p))
+
+check (ops, label, expected, step) =
+    actual = countText (ops, label)
+    match actual == expected
+        true => 0
+        false =>
+            _ = print "FAIL [${step}]: painted text '${label}' expected ${expected}, got ${actual}"
+            1
+
+miss step =
+    _ = print "FAIL [${step}]: target not found in painted frameOps"
+    1
+
+captureFrame (down, x, y) =
+    // A Dart `throw` (osprey#747) or an `ArithFault` paints nothing, which every later step reports.
+    handle Errors::DartThrow
+        raise _ => []
+    try (TextEngine::withEstimatedText (\() => flosprey_display_list::ofFrame (1280.0, 800.0, down, x, y, App::main))) ?: []
+
+runFrame (snap, down, x, y) =
+    App::AppState_scope (\() =>
+        _ = App::AppState_restore snap
+        ops = captureFrame (down, x, y)
+        Frame(ops = ops, snap = App::AppState_snapshot ()))
+
+tapHit (st, hit, step) = match hit
+    NoHit => RunState(snap = st.snap, fails = satAdd (st.fails, miss step))
+    At x y =>
+        next = runFrame (st.snap, true, x, y)
+        RunState(snap = next.snap, fails = st.fails)
+
+tapLabel (st, label, step) =
+    shown = runFrame (st.snap, false, 0.0, 0.0)
+    tapHit (RunState(snap = shown.snap, fails = st.fails), findText (shown.ops, label), step)
+
+tapFab (st, step) =
+    shown = runFrame (st.snap, false, 0.0, 0.0)
+    tapHit (RunState(snap = shown.snap, fails = st.fails), findFab shown.ops, step)
+
+expectText (st, label, expected, step) =
+    shown = runFrame (st.snap, false, 0.0, 0.0)
+    RunState(snap = shown.snap, fails = satAdd (st.fails, check (shown.ops, label, expected, step)))
+
+// `fails` plus one for each of `labels` not painted exactly `expected` times.
+tally (ops, labels, expected, fails, step) = foldList (labels, fails, \(acc, label) => satAdd (acc, check (ops, label, expected, step)))
+
+expectMany (st, present, absent, step) =
+    shown = runFrame (st.snap, false, 0.0, 0.0)
+    shownOnce = tally (shown.ops, present, 1, st.fails, step)
+    RunState(snap = shown.snap, fails = tally (shown.ops, absent, 0, shownOnce, step))
+
+motionFrame (ms, x, y, dx, dy, moving) =
+    failed = flosprey_display_list::Frame(ops = [], scheduled = false, textFocus = false)
+    handle Errors::DartThrow
+        raise _ => failed
+    try (TextEngine::withEstimatedText (\() => flosprey_display_list::draw (1280.0, 800.0, false, x, y, \() =>
+        _ = Material::setMotion (ms, dx, dy, moving)
+        App::main ()))) ?: failed
+
+// Capture the actual clocked sequence as well as the static (clockless) journeys.
+// Missing frames, a frozen intro, or an endless request loop all fail here.
+clocked (st, ms, scheduled, asset, visible) = App::AppState_scope (\() =>
+    _ = App::AppState_restore st.snap
+    view = motionFrame (ms, 0.0, 0.0, 0.0, 0.0, false)
+    ok = listLength view.ops > 0 && view.scheduled == scheduled && paintsAsset (view.ops, asset) == visible
+    failures = match ok
+        true => st.fails
+        false =>
+            _ = print "FAIL: clock ${ms} ms, scheduled ${view.scheduled}, image ${asset} visible ${paintsAsset (view.ops, asset)}"
+            satAdd (st.fails, 1)
+    RunState(snap = App::AppState_snapshot (), fails = failures))
+
+paintsAsset (ops, asset) = foldList (extract ops, false, \(hit, p) => hit || (p.probeKind == 3 && p.probeText == asset))
+
+dragAt (st, x, y, dx, dy, moving) = App::AppState_scope (\() =>
+    _ = App::AppState_restore st.snap
+    _ = motionFrame (0, x, y, dx, dy, moving)
+    RunState(snap = App::AppState_snapshot (), fails = st.fails))
+
+swipe (st, dx, dy) = dragAt (dragAt (st, 0.0, 0.0, dx, dy, true), 0.0, 0.0, dx, dy, false)
+
+keyboard (st, text, key) = App::AppState_scope (\() =>
+    _ = App::AppState_restore st.snap
+    handle Errors::DartThrow
+        raise _ => RunState(snap = st.snap, fails = satAdd (st.fails, miss "keyboard event"))
+    _ = TextEngine::withEstimatedText (\() => flosprey_display_list::draw (1280.0, 800.0, false, 0.0, 0.0, \() =>
+        _ = Material::setKeyboard (text, key)
+        App::main ()))
+    RunState(snap = App::AppState_snapshot (), fails = st.fails))
+
+expectAsset (st, asset, step) =
+    shown = runFrame (st.snap, false, 0.0, 0.0)
+    found = paintsAsset (shown.ops, asset)
+    match found
+        true => st
+        false =>
+            _ = print "FAIL [${step}]: missing image ${asset}"
+            RunState(snap = shown.snap, fails = satAdd (st.fails, 1))
+
+
+runStep (st, step) = match step
+    Check label expected name => expectText (st, label, expected, name)
+    Expect present absent name => expectMany (st, present, absent, name)
+    Tap label name => tapLabel (st, label, name)
+    Taps labels name => foldList (labels, st, \(acc, label) => tapLabel (acc, label, name))
+    Fab name => tapFab (st, name)
+    TapAt x y name => tapHit (st, At x y, name)
+    Swipe dx dy => swipe (st, dx, dy)
+    DragAt x y dx dy moving => dragAt (st, x, y, dx, dy, moving)
+    TypeText text => keyboard (st, text, "")
+    Key name => keyboard (st, "", name)
+    Asset asset name => expectAsset (st, asset, name)
+    Page asset name => expectAsset (swipe (st, -140.0, 0.0), asset, name)
+    Tick ms scheduled asset visible => clocked (st, ms, scheduled, asset, visible)
+
+runJourney (appName, steps) =
+    done = foldList (steps, RunState(snap = App::AppState_empty (), fails = 0), \(acc, step) => runStep (acc, step))
+    _ = match done.fails == 0
+        true => print "PASS: ${appName} E2E tap+snapshot journey"
+        false => print "FAIL: ${appName} E2E had ${done.fails} failures"
+    done.fails

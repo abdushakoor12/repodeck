@@ -1,0 +1,10 @@
+// The app's way to run a command on the macOS host: a C function in native/host.c, because the `macos`
+// target has no process builtins. Tests build for the native target and use tests/host_process.ospml,
+// which has the same name and reply layout.
+namespace flutter_app
+
+extern host_run (command : string) -> string ![]
+
+module HostProcess
+    /// Runs `/bin/sh -c command`. The reply is "<exit code>\n<stderr bytes>\n<stderr><stdout>".
+    export runShell command = host_run command
