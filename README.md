@@ -3,6 +3,8 @@
 A native macOS git client with a commit graph, written in Dart-flavor Osprey on [Flosprey](https://flosprey.dev/).
 It shells out to `/usr/bin/git` for everything.
 
+![RepoDeck showing a commit graph, the ref sidebar, uncommitted changes and a diff](docs/screenshot.png)
+
 ## Run (macOS, Apple silicon)
 
     ./run.sh [path-to-repo]
